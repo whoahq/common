@@ -1,42 +1,47 @@
 #include "common/mempool/MemChunk.hpp"
+#include <cstdint>
 #include <storm/Memory.hpp>
 
 struct MemBlock {
     void* next;
 };
 
-MemChunk::MemChunk(size_t blockSize, size_t a2) {
+MemChunk::MemChunk(size_t blockSize, size_t chunkSize) {
     this->m_blockSize = blockSize;
-    this->m_numBlocks = a2 / blockSize;
+    this->m_numBlocks = chunkSize / blockSize;
+    this->m_chunkSize = this->m_blockSize * this->m_numBlocks;
 
-    size_t v4 = blockSize * (a2 / blockSize);
-    this->m_unk2 = v4;
-
-    void* data = SMemAlloc(v4, __FILE__, __LINE__, 0x0);
+    void* data = STORM_ALLOC(this->m_chunkSize);
     this->m_memblocks = data;
     this->m_free = data;
 
     auto bytes = static_cast<char*>(data);
-    auto last = &bytes[this->m_unk2 - this->m_blockSize];
-    MemBlock* block;
+    auto last = bytes + this->m_chunkSize - this->m_blockSize;
 
-    while ((uintptr_t)bytes < (uintptr_t)last) {
-        block = reinterpret_cast<MemBlock*>(bytes);
+    while (bytes < last) {
+        auto block = reinterpret_cast<MemBlock*>(bytes);
 
         // Drop a pointer to the next block
-        block->next = &bytes[this->m_blockSize];
+        block->next = bytes + this->m_blockSize;
 
         // Move to the next block
         bytes += this->m_blockSize;
     }
 
     // Drop null pointer in last block
-    block = reinterpret_cast<MemBlock*>(bytes);
-    block->next = nullptr;
+    auto lastBlock = reinterpret_cast<MemBlock*>(bytes);
+    lastBlock->next = nullptr;
+}
+
+MemChunk::~MemChunk() {
+    STORM_FREE(this->m_memblocks);
 }
 
 bool MemChunk::Contains(void* ptr) {
-    return (uintptr_t)ptr >= (uintptr_t)this->m_memblocks && (uintptr_t)ptr < (uintptr_t)this->m_memblocks + this->m_unk2;
+    auto addr = reinterpret_cast<uintptr_t>(ptr);
+    auto base = reinterpret_cast<uintptr_t>(this->m_memblocks);
+
+    return addr >= base && addr < base + this->m_chunkSize;
 }
 
 void* MemChunk::MemAlloc() {
@@ -46,9 +51,9 @@ void* MemChunk::MemAlloc() {
         this->m_free = block->next;
         this->m_numBlocks--;
         return static_cast<void*>(block);
-    } else {
-        return nullptr;
     }
+
+    return nullptr;
 }
 
 void MemChunk::MemFree(void* ptr) {
