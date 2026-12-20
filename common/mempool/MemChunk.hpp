@@ -8,12 +8,13 @@ class MemChunk {
     // Member variables
     void* m_memblocks;
     void* m_free;
-    size_t m_unk2;
+    size_t m_chunkSize;
     size_t m_blockSize;
     size_t m_numBlocks;
 
     // Member functions
-    MemChunk(size_t blockSize, size_t a2);
+    MemChunk(size_t blockSize, size_t chunkSize);
+    ~MemChunk();
     bool Contains(void* ptr);
     void* MemAlloc();
     void MemFree(void* ptr);

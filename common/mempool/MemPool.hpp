@@ -11,13 +11,15 @@ class MemPool {
     public:
     // Member variables
     TSFixedArray<MemChunk*> m_memchunks;
-    size_t m_unk3;
+    size_t m_chunkSize;
     size_t m_blockSize;
-    size_t m_unk5;
+    size_t m_numBlocks;
 
     // Member functions
     MemPool();
-    void Init(size_t blockSize, size_t a2);
+    ~MemPool();
+    int32_t Contains(void* ptr);
+    void Init(size_t blockSize, size_t chunkSize);
     void* MemAlloc();
     int32_t MemFree(void* ptr);
 };
