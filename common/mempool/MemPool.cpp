@@ -12,6 +12,10 @@ MemPool::~MemPool() {
     }
 }
 
+size_t MemPool::BlockSize() {
+    return this->m_blockSize;
+}
+
 int32_t MemPool::Contains(void* ptr) {
     auto count = this->m_memchunks.Count();
 
@@ -68,4 +72,14 @@ int32_t MemPool::MemFree(void* ptr) {
 
     STORM_ASSERT(!"This should never happen!");
     return false;
+}
+
+size_t MemPool::NumBlocks() {
+    size_t total = 0;
+
+    for (uint32_t i = this->m_memchunks.Count(); i > 0; i--) {
+        total += this->m_memchunks[i - 1]->NumBlocks();
+    }
+
+    return total;
 }

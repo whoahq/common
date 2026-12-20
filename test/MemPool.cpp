@@ -4,9 +4,9 @@
 #include <cstring>
 
 TEST_CASE("MemPool::MemPool", "[mempool]") {
-    SECTION("constructs new mem pool") {
+    SECTION("constructs new mem pool with zero available blocks") {
         MemPool pool;
-        CHECK(pool.m_memchunks.Count() == 0);
+        CHECK(pool.NumBlocks() == 0);
     }
 }
 
@@ -14,17 +14,65 @@ TEST_CASE("MemPool::Init", "[mempool]") {
     SECTION("inits mem pool") {
         MemPool pool;
         pool.Init(16, 16 << 10);
-        CHECK(pool.m_blockSize == 16);
-        CHECK(pool.m_numBlocks == 1024);
-        CHECK(pool.m_chunkSize == 16 << 10);
+        CHECK(pool.BlockSize() == 16);
+        CHECK(pool.NumBlocks() == 0);
+
+        auto ptr = pool.MemAlloc();
+        REQUIRE(ptr != nullptr);
+        CHECK(pool.NumBlocks() == 1023);
     }
 
     SECTION("truncates chunk size to a multiple of block size") {
         MemPool pool;
         pool.Init(16, 40);
-        CHECK(pool.m_blockSize == 16);
-        CHECK(pool.m_numBlocks == 2);
-        CHECK(pool.m_chunkSize == 32);
+        CHECK(pool.BlockSize() == 16);
+        CHECK(pool.NumBlocks() == 0);
+
+        auto ptr1 = pool.MemAlloc();
+        REQUIRE(ptr1 != nullptr);
+        CHECK(pool.NumBlocks() == 1);
+
+        auto ptr2 = pool.MemAlloc();
+        REQUIRE(ptr2 != nullptr);
+        CHECK(pool.NumBlocks() == 0);
+
+        auto ptr3 = pool.MemAlloc();
+        REQUIRE(ptr3 != nullptr);
+        CHECK(pool.NumBlocks() == 1);
+    }
+}
+
+TEST_CASE("MemPool::BlockSize", "[mempool]") {
+    SECTION("returns configured block size") {
+        MemPool pool;
+        pool.Init(64, 256);
+        CHECK(pool.BlockSize() == 64);
+    }
+}
+
+TEST_CASE("MemPool::NumBlocks", "[mempool]") {
+    SECTION("tracks free blocks across multiple chunks") {
+        MemPool pool;
+        pool.Init(16, 32);
+        CHECK(pool.NumBlocks() == 0);
+
+        auto ptr1 = pool.MemAlloc();
+        CHECK(pool.NumBlocks() == 1);
+
+        auto ptr2 = pool.MemAlloc();
+        CHECK(pool.NumBlocks() == 0);
+
+        auto ptr3 = pool.MemAlloc();
+        CHECK(pool.NumBlocks() == 1);
+
+        CHECK(pool.MemFree(ptr1) == 1);
+        CHECK(pool.NumBlocks() == 2);
+
+        CHECK(pool.MemFree(ptr2) == 1);
+        CHECK(pool.NumBlocks() == 3);
+
+        CHECK(pool.MemFree(ptr3) == 1);
+        CHECK(pool.NumBlocks() == 4);
     }
 }
 
@@ -46,7 +94,7 @@ TEST_CASE("MemPool::Contains", "[mempool]") {
         auto ptr2 = pool.MemAlloc();
         auto ptr3 = pool.MemAlloc();
 
-        REQUIRE(pool.m_memchunks.Count() == 2);
+        REQUIRE(pool.NumBlocks() == 1);
 
         int32_t stackVar = 0;
         CHECK(pool.Contains(ptr1) == 1);
@@ -64,7 +112,7 @@ TEST_CASE("MemPool::MemAlloc", "[mempool]") {
 
         auto ptr = pool.MemAlloc();
         REQUIRE(ptr != nullptr);
-        CHECK(pool.m_memchunks.Count() == 1);
+        CHECK(pool.NumBlocks() == 1023);
     }
 
     SECTION("allocates distinct blocks and grows new chunks when exhausted") {
@@ -76,13 +124,13 @@ TEST_CASE("MemPool::MemAlloc", "[mempool]") {
         REQUIRE(ptr1 != nullptr);
         REQUIRE(ptr2 != nullptr);
         REQUIRE(ptr1 != ptr2);
-        CHECK(pool.m_memchunks.Count() == 1);
+        CHECK(pool.NumBlocks() == 0);
 
         auto ptr3 = pool.MemAlloc();
         REQUIRE(ptr3 != nullptr);
         REQUIRE(ptr3 != ptr1);
         REQUIRE(ptr3 != ptr2);
-        CHECK(pool.m_memchunks.Count() == 2);
+        CHECK(pool.NumBlocks() == 1);
 
         std::memset(ptr1, 0x11, 16);
         std::memset(ptr2, 0x22, 16);
@@ -103,16 +151,18 @@ TEST_CASE("MemPool::MemFree", "[mempool]") {
 
         auto ptr1 = pool.MemAlloc();
         auto ptr2 = pool.MemAlloc();
-        REQUIRE(pool.m_memchunks.Count() == 1);
+        REQUIRE(pool.NumBlocks() == 0);
 
         CHECK(pool.MemFree(ptr1) == 1);
+        CHECK(pool.NumBlocks() == 1);
 
         auto reused = pool.MemAlloc();
         CHECK(reused == ptr1);
-        CHECK(pool.m_memchunks.Count() == 1);
+        CHECK(pool.NumBlocks() == 0);
 
         CHECK(pool.MemFree(ptr2) == 1);
         CHECK(pool.MemFree(reused) == 1);
+        CHECK(pool.NumBlocks() == 2);
     }
 
     SECTION("frees pointers belonging to multiple chunks") {
@@ -123,20 +173,22 @@ TEST_CASE("MemPool::MemFree", "[mempool]") {
         auto ptr2 = pool.MemAlloc();
         auto ptr3 = pool.MemAlloc();
         auto ptr4 = pool.MemAlloc();
-        REQUIRE(pool.m_memchunks.Count() == 2);
+        REQUIRE(pool.NumBlocks() == 0);
 
         CHECK(pool.MemFree(ptr3) == 1);
         CHECK(pool.MemFree(ptr1) == 1);
+        CHECK(pool.NumBlocks() == 2);
 
         auto reuseFirstChunk = pool.MemAlloc();
         auto reuseSecondChunk = pool.MemAlloc();
         CHECK(reuseFirstChunk == ptr1);
         CHECK(reuseSecondChunk == ptr3);
-        CHECK(pool.m_memchunks.Count() == 2);
+        CHECK(pool.NumBlocks() == 0);
 
         CHECK(pool.MemFree(ptr2) == 1);
         CHECK(pool.MemFree(ptr4) == 1);
         CHECK(pool.MemFree(reuseFirstChunk) == 1);
         CHECK(pool.MemFree(reuseSecondChunk) == 1);
+        CHECK(pool.NumBlocks() == 4);
     }
 }
