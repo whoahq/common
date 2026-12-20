@@ -64,3 +64,7 @@ void MemChunk::MemFree(void* ptr) {
 
     this->m_numBlocks++;
 }
+
+size_t MemChunk::NumBlocks() {
+    return this->m_numBlocks;
+}
