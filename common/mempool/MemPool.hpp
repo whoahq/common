@@ -10,7 +10,6 @@ class MemChunk;
 class MemPool {
     public:
     // Public member functions
-    MemPool();
     ~MemPool();
     size_t BlockSize();
     int32_t Contains(void* ptr);
