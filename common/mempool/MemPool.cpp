@@ -3,9 +3,6 @@
 #include <storm/Error.hpp>
 #include <storm/Memory.hpp>
 
-MemPool::MemPool() {
-}
-
 MemPool::~MemPool() {
     for (uint32_t i = this->m_memchunks.Count(); i > 0; i--) {
         delete this->m_memchunks[i - 1];
